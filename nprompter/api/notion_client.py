@@ -49,16 +49,23 @@ class NotionClient:
 
     def get_pages(self, data_source_id: str, property_filter: str, property_value: str) -> List[Dict]:
         query = build_filter_query([(property_filter, "equals", property_value)])
-        database = requests.post(
-            f"https://api.notion.com/v1/data_sources/{data_source_id}/query",
-            json=query,
-            headers=self.headers,
-        ).json()
+        pages = []
+        while True:
+            database = requests.post(
+                f"https://api.notion.com/v1/data_sources/{data_source_id}/query",
+                json=query,
+                headers=self.headers,
+            ).json()
 
-        if database.get("object") == "error":
-            raise ValueError(f"{database['code']} - {database['message']}")
+            if database.get("object") == "error":
+                raise ValueError(f"{database['code']} - {database['message']}")
 
-        return database["results"]
+            pages.extend(database["results"])
+            if not database.get("has_more"):
+                return pages
+            if not database.get("next_cursor"):
+                raise ValueError("Notion returned has_more without a next_cursor")
+            query = {**query, "start_cursor": database["next_cursor"]}
 
     def get_blocks(self, page_id: str) -> List[Dict]:
         blocks = []
